@@ -40,6 +40,14 @@ float ControllerBase::get_tCK() const {
   return m_tCK_ps / 1000.0f;  // ps → ns
 }
 
+bool ControllerBase::is_full(bool is_write) const {
+  // The buffer send() would enqueue into, against its own capacity. A single
+  // combined answer would stall reads whenever the write buffer filled.
+  const ReqBuffer& buffer = is_write ? m_write_buffer : m_read_buffer;
+  const int max_size = is_write ? m_write_buffer_size : m_read_buffer_size;
+  return static_cast<int>(buffer.size()) >= max_size;
+}
+
 // ── Shared initialization ───────────────────────────────────────────────
 
 void ControllerBase::init_base() {

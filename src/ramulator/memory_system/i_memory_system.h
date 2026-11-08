@@ -65,6 +65,14 @@ class IMemorySystem : public TopLevel<IMemorySystem> {
 
   // Returns the number of bytes per DRAM transaction (channel_width * internal_prefetch / 8).
   virtual int get_tx_bytes() = 0;
+
+  // Host-side admission check (gpgpu-sim / FlashGPU-Sim dram_t::full).
+  // is_full(is_write): is any channel's buffer for this request type full.
+  // is_full(addr, is_write): is the buffer of the channel `addr` maps to full,
+  // so a host with several channels behind one port does not stall all of
+  // them on one busy channel. Defaults keep other memory systems unaffected.
+  virtual bool is_full(bool /*is_write*/) { return false; }
+  virtual bool is_full(Addr_t /*addr*/, bool is_write) { return is_full(is_write); }
 };
 
 }  // namespace Ramulator

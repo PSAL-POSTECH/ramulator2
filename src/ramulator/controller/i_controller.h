@@ -29,6 +29,13 @@ class IController {
   virtual int get_tx_bytes() const = 0;
   virtual int get_num_levels() const = 0;
   virtual float get_tCK() const = 0;
+
+  // Is the buffer a request of this type would land in already at capacity?
+  // send() reports the same by returning false, but a host simulator has to
+  // decide whether to dequeue on its own side before it has a Request to
+  // offer (gpgpu-sim / FlashGPU-Sim dram_t::full(is_write)). Per request type,
+  // as Ramulator1's Controller<T>::full(Request::Type).
+  virtual bool is_full(bool is_write) const = 0;
 };
 
 struct ReqBuffer {

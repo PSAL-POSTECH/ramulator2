@@ -36,6 +36,7 @@ class ControllerBase : public IController, public Implementation {
   int get_tx_bytes() const override;
   int get_num_levels() const override;
   float get_tCK() const override;
+  bool is_full(bool is_write) const override;
 
   bool send(Request& req) override;
   bool priority_send(Request& req) override;

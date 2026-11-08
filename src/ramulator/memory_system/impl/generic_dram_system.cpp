@@ -101,6 +101,20 @@ class GenericDRAMSystem final : public IMemorySystem, public Implementation {
     return -1.0f;
   }
 
+  bool is_full(bool is_write) override {
+    for (auto controller : m_controllers) {
+      if (controller->is_full(is_write)) return true;
+    }
+    return false;
+  }
+
+  bool is_full(Addr_t addr, bool is_write) override {
+    // Same channel selection as send(): the mapper only reads req.addr.
+    Request req(addr, is_write ? Request::Type::Write : Request::Type::Read);
+    m_channel_mapper->apply(req);
+    return m_controllers[req.addr_vec[0]]->is_full(is_write);
+  }
+
   int get_tx_bytes() override {
     return m_tx_bytes;
   }
