@@ -9,7 +9,8 @@ namespace Ramulator {
 // Per-bank refresh — issues REFpb to one target set (bank or bank pair) at a time
 // in round-robin order every nREFIpb cycles.
 // Taken from upstream CMU-SAFARI/ramulator2 7bead6c (set-boundary tRFCpb pause for GDDR6/GDDR7, catch-up issue
-// instead of the exact `m_clk == m_next_refresh_cycle` match); the upstream HBM1/PseudoChannel throw is left out.
+// instead of the exact `m_clk == m_next_refresh_cycle` match); the upstream HBM1/PseudoChannel throw is left out,
+// and the target addr_vec is built at send time (see m_refresh_targets).
 class PerBankRefresh : public IRefreshManager, public Implementation {
   RAMULATOR_REGISTER_IMPLEMENTATION(IRefreshManager, PerBankRefresh, "PerBank")
 
@@ -25,7 +26,10 @@ class PerBankRefresh : public IRefreshManager, public Implementation {
   Clk_t m_pending_boundary_enqueue_clk = -1;
   Clk_t m_next_set_allowed_clk = 0;
 
-  std::vector<AddrVec_t> m_refresh_targets;  // one addr_vec per distinct REFpb target set
+  // One bank node per distinct REFpb target set. The addr_vec is built when the REFpb is sent, not in init():
+  // GenericDRAM sets the channel id after the controllers (and this manager) are initialized, so an addr_vec
+  // built in init() carries channel 0 and a REFpb to any other channel would never reach its bank.
+  std::vector<DRAMNode*> m_refresh_targets;
   size_t m_next_idx = 0;
 
   AddrVec_t build_addr_vec(DRAMNode* node);
@@ -69,7 +73,7 @@ void PerBankRefresh::init() {
     for (int bank_id : m_ctrl->m_device.get_target_banks(m_cmd_refpb, addr_vec)) {
       covered[bank_id] = true;
     }
-    m_refresh_targets.push_back(addr_vec);
+    m_refresh_targets.push_back(banks[i]);
   }
 }
 
@@ -93,7 +97,7 @@ void PerBankRefresh::tick() {
   }
 
   // Refresh one target set in round-robin order.
-  const AddrVec_t& addr_vec = m_refresh_targets[m_next_idx];
+  const AddrVec_t addr_vec = build_addr_vec(m_refresh_targets[m_next_idx]);
   Request req(addr_vec, Request::Cmd, m_cmd_refpb);
 
   bool is_success = m_ctrl->priority_send(req);
