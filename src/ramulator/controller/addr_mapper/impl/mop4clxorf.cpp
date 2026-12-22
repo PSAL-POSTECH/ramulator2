@@ -40,7 +40,7 @@ void MOP4CLXORF::apply(Request& req) {
     return;
   }
   Addr_t fold = 0;
-  for (Addr_t row = req.addr_vec[m_row_idx + 1]; row; row >>= m_fold_bits) {
+  for (auto row = static_cast<uint32_t>(req.addr_vec[m_row_idx + 1]); row; row >>= m_fold_bits) {
     fold ^= row & ((Addr_t(1) << m_fold_bits) - 1);
   }
   for (int i = 0; i < m_row_idx; i++) {
