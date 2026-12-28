@@ -226,6 +226,20 @@ def _class_to_module_name(class_name):
     return s.lower()
 
 
+def _impl_to_class_name(impl_name):
+    """Convert a C++ impl string to a valid Python class name."""
+    import re
+
+    if re.match(r"^[A-Za-z_]\w*$", impl_name):
+        return impl_name
+
+    parts = [p for p in re.split(r"[^0-9A-Za-z_]+", impl_name) if p]
+    class_name = "".join(p[:1].upper() + p[1:] for p in parts)
+    if not class_name or not re.match(r"^[A-Za-z_]", class_name):
+        class_name = "_" + class_name
+    return class_name
+
+
 def _format_python_default(val, py_type):
     """Format a default value as a Python literal."""
     if isinstance(val, str):
@@ -449,8 +463,7 @@ def generate_components(src_dir, python_dir, repo_root, dry_run=False):
             info["filepath"], info.get("base_class"), src_dir, interface_keys
         )
 
-        # Registered impl name IS the Python class name — no renaming
-        class_name = impl_name
+        class_name = _impl_to_class_name(impl_name)
 
         by_subpackage.setdefault(subpackage, []).append(
             (impl_name, class_name, params, children, info["filepath"])

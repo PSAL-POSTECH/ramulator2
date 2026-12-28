@@ -5,5 +5,6 @@
 # Regenerate:   python -m ramulator codegen
 ###############################################################################
 from .frfcfs import FRFCFS
+from .frfcfs_row_hit import FRFCFSRowHit
 
-__all__ = ['FRFCFS']
+__all__ = ['FRFCFS', 'FRFCFSRowHit']
