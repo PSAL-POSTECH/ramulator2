@@ -56,8 +56,6 @@ void ControllerBase::init_base() {
 
   // Cache frequently-used lookups
   m_bank_level = m_device.m_spec->get_level_id("Bank");
-  m_refresh_scope_levels =
-      m_device.m_spec->has_level("BankGroup") ? m_device.m_spec->get_level_id("BankGroup") : m_bank_level;
   m_tCK_ps = m_device.m_spec->get_timing_value("tCK_ps");
 
   // Active buffer holds requests with in-flight opening commands (ACT).
@@ -315,20 +313,25 @@ bool ControllerBase::covered_by_priority(const Request& req) const {
   return false;
 }
 
-bool ControllerBase::opens_row_beside_refresh(const Request& req) const {
-  const auto& meta = m_device.m_spec->command_meta;
-  if (!meta[req.command].is_opening) {
+bool ControllerBase::opens_row_beside_refresh(const Request& req) {
+  const auto& spec = *m_device.m_spec;
+  if (!spec.command_meta[req.command].is_opening) {
     return false;
   }
   for (const auto& p : m_priority_buffer.buffer) {
-    if (!meta[p.final_command].is_refreshing || p.addr_vec[m_bank_level] == -1) {
+    if (!spec.command_meta[p.final_command].is_refreshing || p.addr_vec[m_bank_level] == -1) {
       continue;
     }
-    bool same_scope = true;
-    for (int l = 0; same_scope && l < m_refresh_scope_levels; l++) {
-      same_scope = p.addr_vec[l] == -1 || p.addr_vec[l] == req.addr_vec[l];
+    int act_to_refresh = 0;
+    for (int l = 0; l < m_bank_level && (p.addr_vec[l] == -1 || p.addr_vec[l] == req.addr_vec[l]); l++) {
+      for (const auto& t : spec.timing_cons[l][req.command]) {
+        if (t.cmd == p.final_command && t.window == 1 && !t.sibling) {
+          act_to_refresh = std::max(act_to_refresh, t.val);
+        }
+      }
     }
-    if (same_scope) {
+    if (act_to_refresh > 0 && get_preq_command(p.final_command, p.addr_vec) == p.final_command &&
+        m_device.check_timing(p.final_command, p.addr_vec, m_clk + act_to_refresh - 1)) {
       return true;
     }
   }
