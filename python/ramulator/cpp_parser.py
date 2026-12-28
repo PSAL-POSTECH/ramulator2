@@ -25,7 +25,7 @@ _RE_REGISTER_IMPL = re.compile(
     r"(\w+)\s*,\s*"  # interface class (e.g., IFrontEnd)
     r"\w+\s*,\s*"  # C++ class name (ignored — impl name from string)
     r"(?:(\w+)\s*,\s*)?"  # optional: base class (DERIVED variant only) — now captured
-    r'"(\w+)"'  # impl name string
+    r'"([\w-]+)"'  # impl name string
 )
 
 _RE_REGISTER_IFCE = re.compile(

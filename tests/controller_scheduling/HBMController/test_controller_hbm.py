@@ -1,6 +1,6 @@
-"""A pending refresh holds back the reads and writes it covers, and a per-bank one also the row openings beside it:
-ACT-to-REFpb would let them starve it. Column accesses to other banks go on (JESD238 6.3.2.6), and two per-bank
-refreshes are tRREFD apart."""
+"""A pending refresh holds back the reads and writes it covers, and a per-bank one also the row openings beside it that
+would make it wait for ACT-to-REFpb, a stream of which would starve it. Column accesses to other banks go on (JESD238
+6.3.2.6), and two per-bank refreshes are tRREFD apart."""
 import pytest
 
 import ramulator
@@ -111,20 +111,36 @@ def test_activates_to_other_banks_do_not_starve_a_per_bank_refresh():
     assert issued - queued <= dut.timings["nRRDS"] + dut.timings["nRP"]
 
 
-def test_per_bank_refresh_holds_back_only_row_openings_beside_it():
-    """Reads to an open row of another bank go on while a REFpb waits; reads that open a row wait in its pseudo
-    channel only. Breaks if a REFpb holds back the whole channel, or lets ACTs beside it through."""
-    dut = make_dut()
+def refresh_an_open_bank(dut):
+    """Open a row in two banks of pseudo channel 0 and queue a REFpb for the second."""
     open_row(dut, dut.addr_vec(PseudoChannel=0, BankGroup=1, Bank=0, Row=0, Column=0))
     open_row(dut, dut.addr_vec(PseudoChannel=0, BankGroup=0, Bank=0, Row=0, Column=0))
     dut.priority_send("REFpb", dut.addr_vec(PseudoChannel=0, BankGroup=0, Bank=0, Row=dut.ALL, Column=dut.ALL))
+
+
+def test_per_bank_refresh_holds_back_only_row_openings_beside_it():
+    """Row openings beside a REFpb go on while its bank is still to be closed; one that would make the REFpb wait for
+    ACT-to-REFpb waits for it. Breaks if a REFpb holds back what does not delay it, or is delayed by an ACT."""
+    alone = make_dut()
+    refresh_an_open_bank(alone)
+    due = tick_until(alone, "REFpb", lambda: None, max_ticks=1024)
+
+    dut = make_dut()
+    refresh_an_open_bank(dut)
     for col in range(1, 5):
         dut.send_request("Read", dut.addr_vec(PseudoChannel=0, BankGroup=1, Bank=0, Row=0, Column=col))
     dut.send_request("Read", dut.addr_vec(PseudoChannel=0, BankGroup=2, Bank=0, Row=0, Column=0))
     dut.send_request("Read", dut.addr_vec(PseudoChannel=1, BankGroup=2, Bank=0, Row=0, Column=0))
-    history = dut.run_until_idle(max_ticks=1024)
+    tick_until(dut, "PREpb", lambda: None, max_ticks=1024)
+    for _ in range(dut.timings["nRP"] - dut.timings["nRRDS"] // 2):
+        dut.tick()
+    dut.send_request("Read", dut.addr_vec(PseudoChannel=0, BankGroup=3, Bank=0, Row=0, Column=0))
+    dut.run_until_idle(max_ticks=1024)
 
+    history = dut.history
     refpb = first(dut, history, "REFpb")
-    assert first(dut, history, "RD", PseudoChannel=0, BankGroup=1) < refpb
+    assert first(dut, history, "RD", PseudoChannel=0, BankGroup=1, Column=4) < refpb
     assert first(dut, history, "ACT", PseudoChannel=1) < refpb
-    assert first(dut, history, "ACT", PseudoChannel=0, BankGroup=2) > refpb
+    assert first(dut, history, "ACT", PseudoChannel=0, BankGroup=2) < refpb
+    assert first(dut, history, "ACT", PseudoChannel=0, BankGroup=3) > refpb
+    assert history[refpb].clk == due
